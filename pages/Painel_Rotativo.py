@@ -29,10 +29,10 @@ if not os.path.exists(ARQUIVO_LOGO):
 
 # 📌 QUANTIDADE FIXA DE TÉCNICOS DA ROTA DOS MONTADOS (TELA 10)
 QTD_TECNICOS_MONTADOS = {
+    "ANA LUISA": 12,
     "EDSON MARCO": 21,
     "MAICON": 20,
-    "MARCOS ROBERTO": 21,
-    "ANA LUISA": 12
+    "MARCOS ROBERTO": 21
 }
 
 # --- REGRAS GLOBAIS DE SUPERVISORES ---
@@ -88,7 +88,6 @@ def baixar_dados_nuvem_background():
                         if isinstance(val, (datetime, pd.Timestamp)):
                             return val.strftime('%d/%m/%Y')
                         s = str(val).strip()
-                        # Se vier como string YYYY-MM-DD HH:MM:SS do Excel
                         if re.match(r'^\d{4}-\d{2}-\d{2}', s):
                             try:
                                 return pd.to_datetime(s[:10], format='%Y-%m-%d').strftime('%d/%m/%Y')
@@ -111,14 +110,19 @@ def baixar_dados_nuvem_background():
                     
                     colunas_mapeadas = {}
                     for col in list(df_bruto.columns):
-                        col_upper = str(col).upper()
-                        if col_upper in ['LOGIN DO TÉCNICO', 'LOGIN DO TECNICO', 'LOGIN']: colunas_mapeadas[col] = 'Login do Técnico'
-                        elif 'STATUS' in col_upper and 'ATIVIDADE' in col_upper: colunas_mapeadas[col] = 'Status da Atividade'
-                        elif 'TIPO' in col_upper and 'ATIVIDADE' in col_upper:
-                            if '3' in col_upper: colunas_mapeadas[col] = 'Tipo de Atividade3'
-                            else: colunas_mapeadas[col] = 'Tipo de Atividade'
-                        elif col_upper in ['RECURSO', 'RECURS', 'TECNICO', 'NOME', 'TÉCNICO']: colunas_mapeadas[col] = 'Recurso'
-                        elif 'TOTAL DE TAREFAS' in col_upper: colunas_mapeadas[col] = 'QTD_OS_COL'
+                        col_upper = str(col).upper().strip()
+                        if col_upper in ['LOGIN DO TÉCNICO', 'LOGIN DO TECNICO', 'LOGIN']:
+                            colunas_mapeadas[col] = 'Login do Técnico'
+                        elif col_upper in ['STATUS DA ATIVIDADE', 'STATUS ATIVIDADE']:
+                            colunas_mapeadas[col] = 'Status da Atividade'
+                        elif col_upper in ['TIPO DE ATIVIDADE3', 'TIPO DE ATIVIDADE 3']:
+                            colunas_mapeadas[col] = 'Tipo de Atividade3'
+                        elif col_upper in ['TIPO DE ATIVIDADE', 'TIPO ATIVIDADE']:
+                            colunas_mapeadas[col] = 'Tipo de Atividade'
+                        elif col_upper in ['RECURSO', 'RECURS', 'TECNICO', 'NOME', 'TÉCNICO']:
+                            colunas_mapeadas[col] = 'Recurso'
+                        elif 'TOTAL DE TAREFAS' in col_upper:
+                            colunas_mapeadas[col] = 'QTD_OS_COL'
                     
                     df_final = df_bruto.rename(columns=colunas_mapeadas)
                     df_final = df_final.loc[:, ~df_final.columns.duplicated(keep='first')]
@@ -255,43 +259,47 @@ def limpar_texto(txt):
 # ⚙️ LÓGICA DE STATUS BLINDADA COM A FÓRMULA DO SEU EXCEL
 # =========================================================================
 def padronizar_status(row):
-    status_raw = ""
+    cols_status = [c for c in row.index if 'STATUS' in c or 'SITUAC' in limpar_texto(c)]
+    valores_status = [limpar_texto(row[c]) for c in cols_status if pd.notna(row[c]) and limpar_texto(row[c]) != '']
+    texto_todos_status = " | ".join(valores_status)
+
+    status_principal = ""
     for col in ['STATUS CONTRATO', 'STATUS_TV', 'STATUS DA ATIVIDADE', 'STATUS']:
-        if col in row and pd.notna(row[col]):
-            status_raw = row[col]
+        if col in row and pd.notna(row[col]) and limpar_texto(row[col]) != '':
+            status_principal = limpar_texto(row[col])
             break
-            
-    val_status = limpar_texto(status_raw)
-    
-    col_inicio = next((c for c in row.index if c in ['INICIO', 'INÍCIO', 'HORA INICIO', 'HORA INÍCIO', 'INICIO DO DESLOCAMENTO']), None)
+
+    cols_inicio = [c for c in row.index if 'INICIO' in limpar_texto(c)]
     tem_inicio = False
-    if col_inicio and pd.notna(row[col_inicio]):
-        txt_inicio = str(row[col_inicio]).strip()
-        if txt_inicio not in ['', 'NAN', 'NULL', 'NONE', '-', '0', '00:00', '00:00:00']:
-            tem_inicio = True
-            
+    for c in cols_inicio:
+        if pd.notna(row[c]):
+            txt_inicio = str(row[c]).strip().upper()
+            if txt_inicio not in ['', 'NAN', 'NULL', 'NONE', '-', '0', '00:00', '00:00:00']:
+                tem_inicio = True
+                break
+
     col_sistema = next((c for c in row.index if 'NETSMS' in c or 'SISTEMA' in c), None)
     val_sistema = limpar_texto(row[col_sistema]) if col_sistema and pd.notna(row[col_sistema]) else ""
 
-    eh_cancelado_liberado_sistema = ('LIBERADO' in val_sistema or 'CANCELADO' in val_sistema or 'CANCEL' in val_status or 'LIBERADO' in val_status)
-    if eh_cancelado_liberado_sistema:
-        if tem_inicio:
-            return 'O.S NE'
-        else:
-            return 'Descartar'
-            
-    if 'NAO CONCLUIDO' in val_status or 'QUEBRA' in val_status or 'O.S NE' in val_status or val_status == 'NE':
+    if any(k in texto_todos_status for k in ['NAO CONCLUIDO', 'QUEBRA', 'O.S NE', 'OS NE']) or status_principal == 'NE':
         return 'O.S NE'
-        
-    if 'CANCEL' in val_status or 'SUSP' in val_status:
+
+    eh_cancelado_liberado_sistema = (
+        'LIBERADO' in val_sistema or 'CANCELADO' in val_sistema or
+        'CANCEL' in texto_todos_status or 'LIBERADO' in texto_todos_status
+    )
+    if eh_cancelado_liberado_sistema:
+        return 'O.S NE' if tem_inicio else 'Descartar'
+
+    if 'SUSP' in texto_todos_status:
         return 'Descartar'
-        
-    if val_status in ['', 'NAN', 'NULL', 'NONE', 'VAZIO']:
+
+    if texto_todos_status.replace('|', '').strip() == '':
         return 'Descartar'
-        
-    if 'PRODUTIVO' in val_status or 'CONCL' in val_status or 'EXEC' in val_status:
+
+    if any(k in texto_todos_status for k in ['PRODUTIVO', 'CONCL', 'EXEC']):
         return 'Produtivo'
-        
+
     return 'Em aberto'
 
 # =========================================================================
@@ -600,9 +608,9 @@ with CONTEUDO_TV.container():
         else: st.error("Ficheiro rota_sincronizada.csv não encontrado.")
 
     # -------------------------------------------------------------------------
-    # TELAS 11, 12, 13, 17, 14, 15, 16: MAPAS DA OPERAÇÃO 🗺️
+    # TELAS 11, 12, 13, 17, 14, 15, 16, 19: MAPAS DA OPERAÇÃO 🗺️
     # -------------------------------------------------------------------------
-    elif st.session_state.idx in [11, 12, 13, 14, 15, 16, 17]:
+    elif st.session_state.idx in [11, 12, 13, 14, 15, 16, 17, 19]:
         titulos_mapa = {
             11: "MAPA DA ROTA - SÃO BERNARDO DO CAMPO",
             12: "MAPA DA ROTA - SANTO ANDRÉ",
@@ -611,7 +619,7 @@ with CONTEUDO_TV.container():
             14: "MAPA DA ROTA - ANA LUISA",
             15: "MAPA DA ROTA - EDSON MARCO",
             16: "MAPA DA ROTA - MAICON",
-            18: "MAPA DA ROTA - MARCOS ROBERTO"
+            19: "MAPA DA ROTA - MARCOS ROBERTO"
         }
         
         st.markdown(render_topo(titulos_mapa[st.session_state.idx]) + icone_mudo, unsafe_allow_html=True)
@@ -650,6 +658,7 @@ with CONTEUDO_TV.container():
                 df_mapa['NOME_TECNICO'] = df_mapa[col_tec].fillna('Desconhecido').astype(str).apply(lambda x: x.split()[0].upper())
                 
                 def cor_sup_rgb(sup):
+                    if sup == "ANA LUISA": return [0, 150, 136]
                     if sup == "MAICON": return [255, 20, 147] 
                     if sup == "EDSON MARCO": return [128, 0, 128] 
                     if sup == "MARCOS ROBERTO": return [0, 102, 204]
@@ -663,25 +672,25 @@ with CONTEUDO_TV.container():
                 elif st.session_state.idx == 17: df_mapa = df_mapa[df_mapa[col_cidade].astype(str).str.upper().str.contains('CAETANO', regex=True)]
                 elif st.session_state.idx == 14: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "ANA LUISA"]
                 elif st.session_state.idx == 15: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "EDSON MARCO"]
-                elif st.session_state.idx == 15: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "MAICON"]
-                elif st.session_state.idx == 18: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "MARCOS ROBERTO"]
+                elif st.session_state.idx == 16: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "MAICON"]
+                elif st.session_state.idx == 19: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "MARCOS ROBERTO"]
                     
                 if not df_mapa.empty:
                     base_style = "display: flex; justify-content: center; gap: 30px; margin-bottom: 5px; font-size: 24px; font-weight: 900; color: #000000 !important; text-shadow: 1px 1px 2px rgba(0,0,0,0.2);"
-                    ana_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #800080; border-radius: 50%; border: 1px solid #000;"></span> ANA LUISA</div>'
+                    ana_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #009688; border-radius: 50%; border: 1px solid #000;"></span> ANA LUISA</div>'
                     edson_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #800080; border-radius: 50%; border: 1px solid #000;"></span> EDSON MARCO</div>'
                     maicon_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #FF1493; border-radius: 50%; border: 1px solid #000;"></span> MAICON</div>'
                     marcos_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #0066CC; border-radius: 50%; border: 1px solid #000;"></span> MARCOS ROBERTO</div>'
 
                     if st.session_state.idx in [11, 12, 13, 17]:
                         legenda_html = '<div style="' + base_style + '">' + ana_html + edson_html + maicon_html + marcos_html + '</div>'
-                     elif st.session_state.idx == 14:
+                    elif st.session_state.idx == 14:
                         legenda_html = '<div style="' + base_style + '">' + ana_html + '</div>'
                     elif st.session_state.idx == 15:
                         legenda_html = '<div style="' + base_style + '">' + edson_html + '</div>'
                     elif st.session_state.idx == 16:
                         legenda_html = '<div style="' + base_style + '">' + maicon_html + '</div>'
-                    elif st.session_state.idx == 18:
+                    elif st.session_state.idx == 19:
                         legenda_html = '<div style="' + base_style + '">' + marcos_html + '</div>'
                     else:
                         legenda_html = ''
@@ -1216,7 +1225,6 @@ with CONTEUDO_TV.container():
         os_produtivas_hoje = 0
         projecao_op = 0
         
-        # 1. Carrega OS Produtivas Atuais e Projeção do Painel de Rota
         if os.path.exists(ARQUIVO_ROTA_DISCO):
             try:
                 df_r = pd.read_csv(ARQUIVO_ROTA_DISCO, dtype=str, on_bad_lines='skip')
@@ -1261,7 +1269,6 @@ with CONTEUDO_TV.container():
             except Exception as e:
                 print(f"Erro ao carregar rota na tela 18: {e}")
 
-        # 2. Carrega Produtos do Consultivo de Hoje
         produtos_consultivo_hoje = 0
         if os.path.exists(ARQUIVO_CONSULTIVO):
             try:
@@ -1293,7 +1300,6 @@ with CONTEUDO_TV.container():
             except Exception as e:
                 print(f"Erro ao carregar consultivo na tela 18: {e}")
 
-        # 3. Tratamento de Metas (10.000 O.S. no mês) e Histórico de O.S. (Padrão Brasileiro DD/MM/AAAA)
         META_MENSAL_OS = 10000
         hoje_dt = datetime.utcnow() - timedelta(hours=3)
         ano_atual, mes_atual = hoje_dt.year, hoje_dt.month
@@ -1306,7 +1312,6 @@ with CONTEUDO_TV.container():
         meta_diaria_base = int(round(META_MENSAL_OS / total_dias_uteis_mes)) if total_dias_uteis_mes > 0 else 400
         meta_diaria_hoje = 0 if hoje_dt.weekday() == 6 else meta_diaria_base
         
-        # Calcula dias úteis passados pelo calendário oficial do mês atual
         qtd_dias_passados_uteis = 0
         for d in range(1, hoje_dt.day):
             if calendar.weekday(ano_atual, mes_atual, d) != 6:
@@ -1326,7 +1331,6 @@ with CONTEUDO_TV.container():
                             txt_data = str(row[0]).strip().replace('"', '').split(' ')[0]
                             txt_valor = str(row[1]).strip().replace('"', '').replace('.', '').replace(',', '.')
                             
-                            # Prioriza formato Brasileiro DD/MM/YYYY conforme planilha Indicadores Online
                             d_obj = pd.to_datetime(txt_data, format='%d/%m/%Y', errors='coerce')
                             if pd.isna(d_obj): d_obj = pd.to_datetime(txt_data, format='%Y-%m-%d', errors='coerce')
                             if pd.isna(d_obj): d_obj = pd.to_datetime(txt_data, format='%m/%d/%Y', errors='coerce')
@@ -1345,7 +1349,6 @@ with CONTEUDO_TV.container():
 
         realizado_passado, achou_mes = ler_historico_mes_atual()
         
-        # Se o CSV local era o antigo do GitHub (só mês 09 e 10), força o download da planilha online agora mesmo
         if not achou_mes:
             baixar_dados_nuvem_background()
             realizado_passado, _ = ler_historico_mes_atual()
@@ -1857,6 +1860,7 @@ tempos_espera = {
     10: 60,
     11: 20, 12: 20, 13: 20, 14: 20, 15: 20, 16: 20,
     17: 20,
+    19: 20,
     18: 60,
     5: 60,
     6: 60,
@@ -1878,9 +1882,9 @@ else:
     if periodo_matinal_base:
         telas_fluxo = [0, 2]
     elif periodo_transicao_base:
-        telas_fluxo = [0, 1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 18, 5, 6, 3, 2]
+        telas_fluxo = [0, 1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 19, 18, 5, 6, 3, 2]
     else:
-        telas_fluxo = [1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 18, 5, 6, 3, 2]
+        telas_fluxo = [1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 19, 18, 5, 6, 3, 2]
         
     try:
         pos = telas_fluxo.index(st.session_state.idx)
