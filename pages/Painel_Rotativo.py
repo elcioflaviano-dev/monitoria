@@ -29,13 +29,14 @@ if not os.path.exists(ARQUIVO_LOGO):
 
 # 📌 QUANTIDADE FIXA DE TÉCNICOS DA ROTA DOS MONTADOS (TELA 10)
 QTD_TECNICOS_MONTADOS = {
-    "EDSON MARCO": 25,
-    "MAICON": 25,
-    "MARCOS ROBERTO": 25
+    "EDSON MARCO": 21,
+    "MAICON": 20,
+    "MARCOS ROBERTO": 21,
+    "ANA LUISA": 12
 }
 
 # --- REGRAS GLOBAIS DE SUPERVISORES ---
-SUPS_ABC = ["EDSON MARCO", "MAICON", "MARCOS ROBERTO"]
+SUPS_ABC = ["ANA LUISA", "EDSON MARCO", "MAICON", "MARCOS ROBERTO"]
 SUPERVISORES_ORDENADOS = SUPS_ABC
 
 st.set_page_config(page_title="Monitoria - TV", page_icon="🎯", layout="wide", initial_sidebar_state="collapsed")
@@ -240,6 +241,7 @@ st.markdown("""<style>
 
 def obter_nome_visual(nome_completo):
     n = str(nome_completo).upper()
+    if 'ANA' in n: return "ANA LUISA"
     if 'MARCOS' in n: return "MARCOS ROBERTO"
     if 'MAICON' in n: return "MAICON"
     if 'EDSON' in n: return "EDSON MARCO"
@@ -606,9 +608,10 @@ with CONTEUDO_TV.container():
             12: "MAPA DA ROTA - SANTO ANDRÉ",
             13: "MAPA DA ROTA - DIADEMA",
             17: "MAPA DA ROTA - SÃO CAETANO DO SUL",
-            14: "MAPA DA ROTA - EDSON MARCO",
-            15: "MAPA DA ROTA - MAICON",
-            16: "MAPA DA ROTA - MARCOS ROBERTO"
+            14: "MAPA DA ROTA - ANA LUISA",
+            15: "MAPA DA ROTA - EDSON MARCO",
+            16: "MAPA DA ROTA - MAICON",
+            18: "MAPA DA ROTA - MARCOS ROBERTO"
         }
         
         st.markdown(render_topo(titulos_mapa[st.session_state.idx]) + icone_mudo, unsafe_allow_html=True)
@@ -658,23 +661,27 @@ with CONTEUDO_TV.container():
                 elif st.session_state.idx == 12: df_mapa = df_mapa[df_mapa[col_cidade].astype(str).str.upper().str.contains('SANTO ANDRE', regex=True)]
                 elif st.session_state.idx == 13: df_mapa = df_mapa[df_mapa[col_cidade].astype(str).str.upper().str.contains('DIADEMA', regex=True)]
                 elif st.session_state.idx == 17: df_mapa = df_mapa[df_mapa[col_cidade].astype(str).str.upper().str.contains('CAETANO', regex=True)]
-                elif st.session_state.idx == 14: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "EDSON MARCO"]
+                elif st.session_state.idx == 14: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "ANA LUISA"]
+                elif st.session_state.idx == 15: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "EDSON MARCO"]
                 elif st.session_state.idx == 15: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "MAICON"]
-                elif st.session_state.idx == 16: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "MARCOS ROBERTO"]
+                elif st.session_state.idx == 18: df_mapa = df_mapa[df_mapa['SUPERVISOR_CLEAN'] == "MARCOS ROBERTO"]
                     
                 if not df_mapa.empty:
                     base_style = "display: flex; justify-content: center; gap: 30px; margin-bottom: 5px; font-size: 24px; font-weight: 900; color: #000000 !important; text-shadow: 1px 1px 2px rgba(0,0,0,0.2);"
+                    ana_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #800080; border-radius: 50%; border: 1px solid #000;"></span> ANA LUISA</div>'
                     edson_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #800080; border-radius: 50%; border: 1px solid #000;"></span> EDSON MARCO</div>'
                     maicon_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #FF1493; border-radius: 50%; border: 1px solid #000;"></span> MAICON</div>'
                     marcos_html = '<div style="display: flex; align-items: center; gap: 8px;"><span style="display:inline-block; width: 20px; height: 20px; background-color: #0066CC; border-radius: 50%; border: 1px solid #000;"></span> MARCOS ROBERTO</div>'
 
                     if st.session_state.idx in [11, 12, 13, 17]:
-                        legenda_html = '<div style="' + base_style + '">' + edson_html + maicon_html + marcos_html + '</div>'
-                    elif st.session_state.idx == 14:
-                        legenda_html = '<div style="' + base_style + '">' + edson_html + '</div>'
+                        legenda_html = '<div style="' + base_style + '">' + ana_html + edson_html + maicon_html + marcos_html + '</div>'
+                     elif st.session_state.idx == 14:
+                        legenda_html = '<div style="' + base_style + '">' + ana_html + '</div>'
                     elif st.session_state.idx == 15:
-                        legenda_html = '<div style="' + base_style + '">' + maicon_html + '</div>'
+                        legenda_html = '<div style="' + base_style + '">' + edson_html + '</div>'
                     elif st.session_state.idx == 16:
+                        legenda_html = '<div style="' + base_style + '">' + maicon_html + '</div>'
+                    elif st.session_state.idx == 18:
                         legenda_html = '<div style="' + base_style + '">' + marcos_html + '</div>'
                     else:
                         legenda_html = ''
