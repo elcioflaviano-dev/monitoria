@@ -318,10 +318,11 @@ if 7*60 <= minutos_agora < 8*60 + 30:
     else:                            
         frase_incisiva_base = "Atenção. O horário limite para ativar a rota já passou."
 
-# --- CORREÇÃO TEC1: ÁUDIO DINÂMICO E PERSISTENTE NAS 3 JANELAS (APÓS 08:30) ---
+# --- CORREÇÃO TEC1: ÁUDIO DINÂMICO E PERSISTENTE NAS NOVAS JANELAS (12h, 16h, 19h) ---
+# Janelas: 08:00 - 12:00 | 13:00 - 16:00 | 13:00 - 19:00 | 16:00 - 19:00
 permitir_audio_tec1 = False
 frase_incisiva_tec1 = ""
-for janela in [12, 15, 18]:
+for janela in [12, 16, 19]:
     inicio_aviso = (janela - 1) * 60      
     fim_janela = janela * 60               
     fim_aviso_pos = janela * 60 + 59     
@@ -452,10 +453,10 @@ with CONTEUDO_TV.container():
         
         if hora_atual < 13:
             label_janela = "ATÉ 12:00"
-        elif 13 <= hora_atual < 16:
-            label_janela = "ATÉ 15:00"
+        elif 13 <= hora_atual < 17:
+            label_janela = "ATÉ 16:00"
         else:
-            label_janela = "ATÉ 18:00"
+            label_janela = "ATÉ 19:00"
         
         titulo_tec1 = f'''
         <div style="display: flex; align-items: center; justify-content: center; gap: 15px;">
@@ -497,12 +498,22 @@ with CONTEUDO_TV.container():
                 col_janela = next((c for c in df_validos.columns if 'JANELA' in str(c) or 'INTERVALO' in str(c)), None)
                 if col_janela is not None and not df_validos.empty:
                     df_validos['Intervalo_Tratado'] = df_validos[col_janela].fillna('').astype(str).str.strip()
-                    df_validos['Hora_Limite_Janela'] = df_validos['Intervalo_Tratado'].apply(lambda x: int(str(x).replace(':', '').split('-')[1].strip()[:2]) if '-' in str(x) else 24)
                     
+                    def extrair_hora_limite(x):
+                        try:
+                            if '-' in str(x):
+                                return int(str(x).replace(':', '').split('-')[1].strip()[:2])
+                        except:
+                            pass
+                        return 24
+
+                    df_validos['Hora_Limite_Janela'] = df_validos['Intervalo_Tratado'].apply(extrair_hora_limite)
+                    
+                    # Janelas: 08:00-12:00 (12), 13:00-16:00 (16), 13:00-19:00 (19), 16:00-19:00 (19)
                     if hora_atual < 13:
                         condicao_horario = df_validos['Hora_Limite_Janela'] <= 12
-                    elif 13 <= hora_atual < 16:
-                        condicao_horario = df_validos['Hora_Limite_Janela'] <= 15
+                    elif 13 <= hora_atual < 17:
+                        condicao_horario = df_validos['Hora_Limite_Janela'] <= 16
                     else:
                         condicao_horario = df_validos['Hora_Limite_Janela'] <= 24
                         
@@ -1848,8 +1859,8 @@ periodo_matinal_base = (7*60 <= minutos_loop < 8*60 + 30)
 periodo_transicao_base = (8*60 + 30 <= minutos_loop < 9*60)
 
 alerta_fim_janela_loop = False
-if agora_loop.hour in [11, 14, 17] and agora_loop.minute >= 0: alerta_fim_janela_loop = True
-if agora_loop.hour in [12, 15, 18]: alerta_fim_janela_loop = True
+if agora_loop.hour in [11, 15, 18] and agora_loop.minute >= 0: alerta_fim_janela_loop = True
+if agora_loop.hour in [12, 16, 19]: alerta_fim_janela_loop = True
 
 tempos_espera = {
     0: 60,
