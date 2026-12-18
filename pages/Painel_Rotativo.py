@@ -54,6 +54,9 @@ if "ultimo_audio_base" not in st.session_state:
 if "ultimo_audio_tec1" not in st.session_state:
     st.session_state.ultimo_audio_tec1 = 0
 
+if "ultimo_audio_nao_prod" not in st.session_state:
+    st.session_state.ultimo_audio_nao_prod = 0
+
 if "ticker_data" not in st.session_state:
     st.session_state.ticker_data = {}
 
@@ -167,6 +170,7 @@ if tela_url:
     elif tela_url == "diario": st.session_state.idx = 6
     elif tela_url == "caetano": st.session_state.idx = 17
     elif tela_url == "s": st.session_state.idx = 18
+    elif tela_url == "naoprodutivos": st.session_state.idx = 20
     modo_estatico = True
 
 
@@ -1424,6 +1428,146 @@ with CONTEUDO_TV.container():
         st.components.v1.html(st.session_state.script_audio_atual, height=0)
 
     # -------------------------------------------------------------------------
+    # TELA 20: TÉCNICOS NÃO PRODUTIVOS (BAIXA 409 / 425 EM CÓD DE BAIXA 1)
+    # -------------------------------------------------------------------------
+    elif st.session_state.idx == 20:
+        st.markdown(render_topo("🚨 TÉCNICOS NÃO PRODUTIVOS") + icone_ativo, unsafe_allow_html=True)
+
+        if os.path.exists(ARQUIVO_ROTA_DISCO):
+            df_np = pd.read_csv(ARQUIVO_ROTA_DISCO, dtype=str, on_bad_lines='skip')
+            df_np.columns = [str(c).strip().upper() for c in df_np.columns]
+
+            col_recurso = next((c for c in df_np.columns if 'RECURSO' in c or 'NOME' in c), df_np.columns[0])
+            col_sup = next((c for c in df_np.columns if 'SUPERVISOR' in c), None)
+
+            col_baixa = next(
+                (c for c in df_np.columns if 'BAIXA' in limpar_texto(c) and '1' in c),
+                None
+            )
+
+            if col_baixa is None:
+                st.error("Coluna 'Cód de Baixa 1' não encontrada no arquivo rota_sincronizada.csv.")
+            else:
+                def class_sup_20(row):
+                    sup = str(row.get(col_sup, '')).upper().strip() if col_sup else ''
+                    for oficial in SUPERVISORES_ORDENADOS:
+                        if oficial in sup: return oficial
+                    return "DESCARTADO"
+
+                df_np['SUPERVISOR_CLEAN'] = df_np.apply(class_sup_20, axis=1)
+                df_np = df_np[df_np['SUPERVISOR_CLEAN'].isin(SUPS_ABC)].copy()
+
+                df_np['TEC_CLEAN'] = df_np[col_recurso].fillna('').astype(str).str.strip().str.upper()
+                df_np = df_np[~df_np['TEC_CLEAN'].isin(['', 'NAN', 'NULL', 'NONE', '-'])].copy()
+
+                df_np['BAIXA_CLEAN'] = df_np[col_baixa].apply(limpar_texto)
+                padrao_produtivo = r'409\s*-\s*SERVICO CONCLUIDO|425\s*-\s*TROCA DE TECNOLOGIA'
+                df_np['EH_PRODUTIVO'] = df_np['BAIXA_CLEAN'].str.contains(padrao_produtivo, regex=True, na=False)
+
+                tecs_produtivos = set(df_np.loc[df_np['EH_PRODUTIVO'], 'TEC_CLEAN'].unique())
+
+                df_tecs_unicos = df_np[['TEC_CLEAN', 'SUPERVISOR_CLEAN']].drop_duplicates(subset=['TEC_CLEAN'])
+                df_zerados = df_tecs_unicos[~df_tecs_unicos['TEC_CLEAN'].isin(tecs_produtivos)].copy()
+
+                total_tecs = len(df_tecs_unicos)
+                total_prod = len(tecs_produtivos)
+                total_nao_prod = len(df_zerados)
+
+                st.session_state.ticker_data[20] = (
+                    f"🚨 NÃO PRODUTIVOS: {total_nao_prod} DE {total_tecs} TÉCNICOS"
+                )
+
+                cor_box = "#c62828" if total_nao_prod > 0 else "#2e7d32"
+                bg_box = "#ffebee" if total_nao_prod > 0 else "#e8f5e9"
+
+                st.markdown(f'''
+                <div class="box-base" style="padding: 10px; border-left: 15px solid {cor_box}; background: {bg_box};">
+                    <div style="display: flex; justify-content: space-around; align-items: center;">
+                        <div>
+                            <div class="nome-base" style="font-size: 16px !important; color: #003366;">TOTAL TÉCNICOS</div>
+                            <div class="num-base" style="font-size: 60px !important; color: #003366;">{total_tecs}</div>
+                        </div>
+                        <div>
+                            <div class="nome-base" style="font-size: 16px !important; color: #2e7d32;">PRODUTIVOS (409/425)</div>
+                            <div class="num-base" style="font-size: 60px !important; color: #1b5e20;">{total_prod}</div>
+                        </div>
+                        <div>
+                            <div class="nome-base" style="font-size: 16px !important; color: {cor_box};">NÃO PRODUTIVOS</div>
+                            <div class="num-base" style="font-size: 60px !important; color: {cor_box};">{total_nao_prod}</div>
+                        </div>
+                    </div>
+                </div>
+                ''', unsafe_allow_html=True)
+
+                if total_nao_prod == 0:
+                    st.success("✅ Excelente! Todos os técnicos possuem baixa produtiva (409 ou 425).")
+                else:
+                    for i in range(0, len(SUPS_ABC), 2):
+                        cols_sup = st.columns(2)
+                        for j in range(2):
+                            if i + j < len(SUPS_ABC):
+                                sup = SUPS_ABC[i + j]
+                                with cols_sup[j]:
+                                    nomes_sup = sorted(
+                                        df_zerados.loc[df_zerados['SUPERVISOR_CLEAN'] == sup, 'TEC_CLEAN'].tolist()
+                                    )
+                                    qtd_sup = len(nomes_sup)
+                                    cor_badge = "#c62828" if qtd_sup > 0 else "#2e7d32"
+                                    bg_badge = "#ffebee" if qtd_sup > 0 else "#e8f5e9"
+                                    lista_html = "".join(
+                                        f'<div class="tec-base-nome" style="font-size: 18px !important; padding: 6px 10px; margin-bottom: 6px; border-left-color: #c62828;">⚠️ {nome}</div>'
+                                        for nome in nomes_sup
+                                    ) if qtd_sup > 0 else '<div style="color:#2e7d32; font-weight:bold; font-size:18px; padding:6px;">✅ Nenhum técnico zerado</div>'
+
+                                    st.markdown(f'''
+                                    <div class="sup-card">
+                                        <div class="sup-header">
+                                            <div class="sup-name">📋 {obter_nome_visual(sup)}</div>
+                                            <div class="badge-faltas" style="background:{bg_badge}; color:{cor_badge}; border-color:{cor_badge};">
+                                                Zerados: {qtd_sup}
+                                            </div>
+                                        </div>
+                                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                                            {lista_html}
+                                        </div>
+                                    </div>''', unsafe_allow_html=True)
+
+                # --- ÁUDIO NA TV (COM ANTI-REPETIÇÃO DE 180s) ---
+                if st.session_state.novo_ciclo:
+                    script_cenario = ""
+                    tempo_atual = time.time()
+                    if total_nao_prod > 0:
+                        if (tempo_atual - st.session_state.ultimo_audio_nao_prod) >= 180:
+                            partes_sup = []
+                            for sup_full in SUPS_ABC:
+                                qtd_s = int((df_zerados['SUPERVISOR_CLEAN'] == sup_full).sum())
+                                if qtd_s > 0:
+                                    partes_sup.append(f"{obter_nome_visual(sup_full)}: {qtd_s}")
+                            resumo_sup = ". ".join(partes_sup)
+                            texto_audio_np = (
+                                f"Atenção. Temos {total_nao_prod} técnicos não produtivos, "
+                                f"sem contrato concluído nos códigos 409 ou 425. "
+                                f"{resumo_sup}."
+                            )
+                            script_cenario = f"<script>/*{tempo_atual}*/ {JS_MOTOR_AUDIO}anunciarBase('{texto_audio_np}', 0);</script>"
+                            st.session_state.ultimo_audio_nao_prod = tempo_atual
+
+                    st.session_state.script_audio_atual = script_cenario
+                    st.session_state.novo_ciclo = False
+
+                if total_nao_prod > 0:
+                    falta_seg = 180 - int(time.time() - st.session_state.ultimo_audio_nao_prod)
+                    if falta_seg > 0:
+                        st.markdown(
+                            f"<div style='text-align:center; color:#888; font-weight:bold; margin-top:-5px;'>🔇 Próximo aviso sonoro em {falta_seg} segundos.</div>",
+                            unsafe_allow_html=True
+                        )
+
+                st.components.v1.html(st.session_state.script_audio_atual, height=0)
+        else:
+            st.error("Ficheiro rota_sincronizada.csv não encontrado.")
+
+    # -------------------------------------------------------------------------
     # TELA 5: CONSULTIVO GERAL
     # -------------------------------------------------------------------------
     elif st.session_state.idx == 5:
@@ -1873,6 +2017,7 @@ tempos_espera = {
     17: 20,
     19: 20,
     18: 60,
+    20: 60,
     5: 60,
     6: 60,
     3: 45,
@@ -1893,9 +2038,9 @@ else:
     if periodo_matinal_base:
         telas_fluxo = [0, 2]
     elif periodo_transicao_base:
-        telas_fluxo = [0, 1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 19, 18, 5, 6, 3, 2]
+        telas_fluxo = [0, 1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 19, 18, 20, 5, 6, 3, 2]
     else:
-        telas_fluxo = [1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 19, 18, 5, 6, 3, 2]
+        telas_fluxo = [1, 7, 8, 9, 10, 11, 12, 13, 17, 14, 15, 16, 19, 18, 20, 5, 6, 3, 2]
         
     try:
         pos = telas_fluxo.index(st.session_state.idx)
